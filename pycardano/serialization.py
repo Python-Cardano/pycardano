@@ -49,6 +49,7 @@ __all__ = [
     "default_encoder",
     "IndefiniteList",
     "IndefiniteFrozenList",
+    "CBORDeserializeException",
     "Primitive",
     "CBORBase",
     "CBORSerializable",
@@ -353,11 +354,26 @@ def _apply_cbor_shape(value: Any, shape: _CBORShape, immutable: bool = False) ->
     return value
 
 
+class CBORDeserializeException(DeserializeException, cbor2.CBORDecodeError):
+    """The payload is not CBOR that :func:`loads` accepts.
+
+    It derives from both :class:`DeserializeException` and ``cbor2.CBORDecodeError``
+    so callers that catch either one keep working.
+    """
+
+
 def loads(payload: bytes, **kwargs: Any) -> Any:
-    """Decode CBOR while preserving order and indefinite-length arrays."""
+    """Decode CBOR while preserving order and indefinite-length arrays.
+
+    Raises:
+        CBORDeserializeException: If the payload is malformed CBOR.
+    """
     semantic_decoders = dict(kwargs.pop("semantic_decoders", {}))
     semantic_decoders.setdefault(258, _decode_ordered_set)
-    value = cbor2.loads(payload, semantic_decoders=semantic_decoders, **kwargs)
+    try:
+        value = cbor2.loads(payload, semantic_decoders=semantic_decoders, **kwargs)
+    except cbor2.CBORDecodeError as exc:
+        raise CBORDeserializeException(*exc.args) from exc
     shape, offset = _scan_cbor(memoryview(payload))
     assert offset == len(payload)
     return _apply_cbor_shape(value, shape)
