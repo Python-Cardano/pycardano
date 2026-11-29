@@ -1236,3 +1236,16 @@ def test_liqwid_tx():
         cbor_hex = json.load(f).get("cborHex")
     tx = Transaction.load("test/resources/cbors/liqwid.json")
     assert tx.to_cbor().hex() == cbor_hex
+
+
+@pytest.mark.parametrize("payload", ["", "d8799f", "ff"])
+def test_loads_malformed_cbor_raises_deserialize_exception(payload):
+    from pycardano.exception import DeserializeException
+    from pycardano.serialization import CBORDeserializeException, loads
+
+    with pytest.raises(DeserializeException) as excinfo:
+        loads(bytes.fromhex(payload))
+
+    # Callers that already catch the cbor2 error keep working.
+    assert isinstance(excinfo.value, CBORDeserializeException)
+    assert isinstance(excinfo.value, cbor2.CBORDecodeError)
