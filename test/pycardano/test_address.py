@@ -214,6 +214,39 @@ def test_from_primitive_invalid_type_addr():
         Address.from_primitive(value)
 
 
+def test_reject_bech32m_checksum_addr():
+    """Cardano addresses use Bech32 (CIP-5/CIP-19), never Bech32m.
+
+    A string that carries a Bech32m checksum over an otherwise valid address
+    payload must be rejected; otherwise the decoder silently accepts an address
+    that no conformant Cardano implementation would honor.
+    """
+    from pycardano.crypto.bech32 import (
+        Encoding,
+        bech32_decode,
+        bech32_encode,
+        decode,
+    )
+
+    valid = "addr1v8xrqjtlfluk9axpmjj5enh0uw0cduwhz7txsqyl36m3ukgqdsn8w"
+    hrp, data, spec = bech32_decode(valid)
+    assert spec == Encoding.BECH32
+
+    # Same data, re-checksummed as Bech32m -> invalid for Cardano.
+    bech32m_variant = bech32_encode(hrp, data, Encoding.BECH32M)
+    assert bech32m_variant != valid
+
+    # Low-level payload decoder must not accept the Bech32m string.
+    assert decode(bech32m_variant) is None
+    # ...while the genuine Bech32 address still decodes.
+    assert decode(valid) is not None
+
+    # The Bech32m variant must not parse as a Shelley address.
+    with pytest.raises(DecodingException):
+        Address.decode(bech32m_variant)
+    assert Address.decode(valid).encode() == valid
+
+
 def test_save_load_address():
     address_string = "addr_test1vr2p8st5t5cxqglyjky7vk98k7jtfhdpvhl4e97cezuhn0cqcexl7"
     address = Address.from_primitive(address_string)
