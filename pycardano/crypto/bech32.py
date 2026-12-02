@@ -120,8 +120,14 @@ def convertbits(data, frombits, tobits, pad=True):
 
 
 def decode(addr):
-    """Decode a segwit address."""
-    _, data, _ = bech32_decode(addr)
+    """Decode a Bech32 (not Bech32m) data payload.
+
+    Cardano addresses use Bech32 as specified in CIP-5/CIP-19, so a string
+    carrying a Bech32m checksum (or no valid checksum at all) is rejected.
+    """
+    _, data, spec = bech32_decode(addr)
+    if spec != Encoding.BECH32:
+        return None
     decoded = convertbits(data, 5, 8, False)
     if decoded is None or len(decoded) < 2 or len(decoded) > 108:
         return None
