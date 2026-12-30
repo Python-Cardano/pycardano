@@ -79,7 +79,20 @@ class IndefiniteList(UserList):
 
 
 class IndefiniteFrozenList(FrozenList, IndefiniteList):  # type: ignore
-    pass
+    # A definite array key decodes to a tuple. Compare equal to that tuple, so that
+    # both encodings of the same key can be looked up in the same way. The hashes of
+    # a frozen list and a tuple with the same items are already the same.
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, tuple):
+            return tuple(self) == other
+        return FrozenList.__eq__(self, other)
+
+    def __ne__(self, other: object) -> bool:
+        if isinstance(other, tuple):
+            return tuple(self) != other
+        return FrozenList.__ne__(self, other)
+
+    __hash__ = FrozenList.__hash__
 
 
 @dataclass

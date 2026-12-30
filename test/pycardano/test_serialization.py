@@ -1236,3 +1236,22 @@ def test_liqwid_tx():
         cbor_hex = json.load(f).get("cborHex")
     tx = Transaction.load("test/resources/cbors/liqwid.json")
     assert tx.to_cbor().hex() == cbor_hex
+
+
+def test_indefinite_list_key_equals_tuple():
+    definite = loads(bytes.fromhex("a182010203"))
+    indefinite = loads(bytes.fromhex("a19f0102ff03"))
+
+    assert definite[(1, 2)] == 3
+    assert indefinite[(1, 2)] == 3
+    assert definite == indefinite
+
+    key = next(iter(indefinite))
+    assert isinstance(key, IndefiniteFrozenList)
+    assert key == (1, 2)
+    assert (1, 2) == key
+    assert not key != (1, 2)
+    assert key != (1, 3)
+    assert key == [1, 2]
+    # The original encoding is kept
+    assert dumps(indefinite).hex() == "a19f0102ff03"
