@@ -44,6 +44,16 @@ def assert_request_fulfilled(request: List[TransactionOutput], selected: List[UT
     )
 
 
+def make_ada_utxos(*amounts: int) -> List[UTxO]:
+    return [
+        UTxO(
+            TransactionInput.from_primitive([b"2" * 32, i]),
+            TransactionOutput.from_primitive([address, [amount]]),
+        )
+        for i, amount in enumerate(amounts)
+    ]
+
+
 class TestLargestFirst:
     selector = LargestFirstSelector()
 
@@ -104,6 +114,29 @@ class TestLargestFirst:
         request = [TransactionOutput.from_primitive([address, [15000000]])]
         with pytest.raises(MaxInputCountExceededException):
             self.selector.select(UTXOS, request, chain_context, max_input_count=1)
+
+    def test_max_input_count_with_min_utxo(self, chain_context):
+        # The change of the first UTxO is too small, and more UTxOs are needed to top it up
+        utxos = make_ada_utxos(10000000, *[300000] * 8)
+        request = [TransactionOutput.from_primitive([address, [9900000]])]
+        for max_input_count in range(1, 4):
+            with pytest.raises(MaxInputCountExceededException):
+                LargestFirstSelector().select(
+                    utxos,
+                    request,
+                    chain_context,
+                    max_input_count=max_input_count,
+                    include_max_fee=False,
+                )
+
+        selected, _ = LargestFirstSelector().select(
+            utxos,
+            request,
+            chain_context,
+            max_input_count=4,
+            include_max_fee=False,
+        )
+        assert len(selected) == 4
 
     def test_multi_asset(self, chain_context):
         request = [
@@ -227,3 +260,50 @@ class TestRandomImproveMultiAsset:
             UTXOS[0],
         ]
         assert_request_fulfilled(request, selected)
+
+    def test_many_utxos(self, chain_context):
+        # One UTxO is less than ideal (2x the request) and two are more than the upper bound (3x),
+        # so every remaining UTxO is tried and none is added
+        utxos = make_ada_utxos(*[100000000] * 1500)
+        request = [TransactionOutput.from_primitive([address, [55000000]])]
+
+        selected, change = RandomImproveMultiAsset().select(
+            utxos, request, chain_context, include_max_fee=False
+        )
+
+        assert len(selected) == 1
+        assert change == Value(45000000)
+
+    def test_improve_respects_max_input_count(self, chain_context):
+        utxos = make_ada_utxos(*[2000000] * 20)
+        request = [TransactionOutput.from_primitive([address, [6000000]])]
+
+        selected, _ = self.selector.select(
+            utxos,
+            request,
+            chain_context,
+            max_input_count=4,
+            include_max_fee=False,
+            respect_min_utxo=False,
+        )
+
+        assert len(selected) == 4
+
+
+@pytest.mark.parametrize(
+    "selector", [LargestFirstSelector(), RandomImproveMultiAsset()]
+)
+def test_existing_amount_is_not_modified(selector, chain_context):
+    existing_amount = Value(1000000)
+    request = [TransactionOutput.from_primitive([address, [5000000]])]
+
+    _, change = selector.select(
+        make_ada_utxos(50000000),
+        request,
+        chain_context,
+        include_max_fee=False,
+        existing_amount=existing_amount,
+    )
+
+    assert change == Value(46000000)
+    assert existing_amount == Value(1000000)

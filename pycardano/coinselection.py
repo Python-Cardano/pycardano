@@ -69,6 +69,19 @@ class UTxOSelector:
         """
         raise NotImplementedError()
 
+    @staticmethod
+    def _remaining_input_count(
+        selected: List[UTxO], max_input_count: Optional[int]
+    ) -> Optional[int]:
+        """Number of UTxOs that can still be selected, or None if there is no limit."""
+        if not max_input_count:
+            return None
+        if len(selected) >= max_input_count:
+            raise MaxInputCountExceededException(
+                f"Max input count: {max_input_count} exceeded!"
+            )
+        return max_input_count - len(selected)
+
 
 class LargestFirstSelector(UTxOSelector):
     """
@@ -95,7 +108,10 @@ class LargestFirstSelector(UTxOSelector):
             total_requested += o.amount
 
         selected = []
-        selected_amount = existing_amount if existing_amount is not None else Value()
+        # Copy the existing amount, because selected_amount is updated in place
+        selected_amount = (
+            deepcopy(existing_amount) if existing_amount is not None else Value()
+        )
 
         while not total_requested <= selected_amount:
             if not available:
@@ -122,7 +138,7 @@ class LargestFirstSelector(UTxOSelector):
                         )
                     ],
                     context,
-                    max_input_count - len(selected) if max_input_count else None,
+                    self._remaining_input_count(selected, max_input_count),
                     include_max_fee=False,
                     respect_min_utxo=False,
                 )
@@ -232,37 +248,25 @@ class RandomImproveMultiAsset(UTxOSelector):
         upper_bound: Value,
         max_input_count: Optional[int] = None,
     ):
-        if not remaining or self._find_diff_by_former(ideal, selected_amount) <= 0:
-            # In case where there is no remaining UTxOs or we already selected more than ideal,
-            # we cannot improve by randomly adding more UTxOs, therefore return immediate.
-            return
-        if max_input_count is not None and len(selected) > max_input_count:
-            raise MaxInputCountExceededException(
-                f"Max input count: {max_input_count} exceeded!"
-            )
+        # Stop when there are no remaining UTxOs, or when more than ideal is selected already,
+        # because adding more UTxOs cannot improve the selection in these cases.
+        while remaining and self._find_diff_by_former(ideal, selected_amount) > 0:
+            if max_input_count and len(selected) >= max_input_count:
+                raise MaxInputCountExceededException(
+                    f"Max input count: {max_input_count} reached!"
+                )
 
-        i, to_add = self._get_next_random(remaining)
-        if (
-            abs(
-                self._find_diff_by_former(ideal, selected_amount + to_add.output.amount)
-            )
-            < abs(self._find_diff_by_former(ideal, selected_amount))
-            and self._find_diff_by_former(
-                upper_bound, selected_amount + to_add.output.amount
-            )
-            >= 0
-        ):
-            selected.append(to_add)
-            selected_amount += to_add.output.amount
+            i, to_add = self._get_next_random(remaining)
+            new_amount = selected_amount + to_add.output.amount
+            if (
+                abs(self._find_diff_by_former(ideal, new_amount))
+                < abs(self._find_diff_by_former(ideal, selected_amount))
+                and self._find_diff_by_former(upper_bound, new_amount) >= 0
+            ):
+                selected.append(to_add)
+                selected_amount += to_add.output.amount
 
-        self._improve(
-            selected,
-            selected_amount,
-            remaining[:i] + remaining[i + 1 :],
-            ideal,
-            upper_bound,
-            max_input_count,
-        )
+            remaining.pop(i)
 
     def select(
         self,
@@ -287,7 +291,10 @@ class RandomImproveMultiAsset(UTxOSelector):
 
         # Phase 1 - random select
         selected: List[UTxO] = []
-        selected_amount = existing_amount if existing_amount is not None else Value()
+        # Copy the existing amount, because selected_amount is updated in place
+        selected_amount = (
+            deepcopy(existing_amount) if existing_amount is not None else Value()
+        )
 
         for r in request_sorted:
             self._random_select_subset(r, remaining, selected, selected_amount)
@@ -330,7 +337,7 @@ class RandomImproveMultiAsset(UTxOSelector):
                         )
                     ],
                     context,
-                    max_input_count - len(selected) if max_input_count else None,
+                    self._remaining_input_count(selected, max_input_count),
                     include_max_fee=False,
                     respect_min_utxo=False,
                 )
