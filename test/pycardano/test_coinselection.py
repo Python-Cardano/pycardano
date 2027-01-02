@@ -115,6 +115,29 @@ class TestLargestFirst:
         with pytest.raises(MaxInputCountExceededException):
             self.selector.select(UTXOS, request, chain_context, max_input_count=1)
 
+    def test_max_input_count_with_min_utxo(self, chain_context):
+        # The change of the first UTxO is too small, and more UTxOs are needed to top it up
+        utxos = make_ada_utxos(10000000, *[300000] * 8)
+        request = [TransactionOutput.from_primitive([address, [9900000]])]
+        for max_input_count in range(1, 4):
+            with pytest.raises(MaxInputCountExceededException):
+                LargestFirstSelector().select(
+                    utxos,
+                    request,
+                    chain_context,
+                    max_input_count=max_input_count,
+                    include_max_fee=False,
+                )
+
+        selected, _ = LargestFirstSelector().select(
+            utxos,
+            request,
+            chain_context,
+            max_input_count=4,
+            include_max_fee=False,
+        )
+        assert len(selected) == 4
+
     def test_multi_asset(self, chain_context):
         request = [
             TransactionOutput.from_primitive(
@@ -250,3 +273,18 @@ class TestRandomImproveMultiAsset:
 
         assert len(selected) == 1
         assert change == Value(45000000)
+
+    def test_improve_respects_max_input_count(self, chain_context):
+        utxos = make_ada_utxos(*[2000000] * 20)
+        request = [TransactionOutput.from_primitive([address, [6000000]])]
+
+        selected, _ = self.selector.select(
+            utxos,
+            request,
+            chain_context,
+            max_input_count=4,
+            include_max_fee=False,
+            respect_min_utxo=False,
+        )
+
+        assert len(selected) == 4

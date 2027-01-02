@@ -69,6 +69,19 @@ class UTxOSelector:
         """
         raise NotImplementedError()
 
+    @staticmethod
+    def _remaining_input_count(
+        selected: List[UTxO], max_input_count: Optional[int]
+    ) -> Optional[int]:
+        """Number of UTxOs that can still be selected, or None if there is no limit."""
+        if not max_input_count:
+            return None
+        if len(selected) >= max_input_count:
+            raise MaxInputCountExceededException(
+                f"Max input count: {max_input_count} exceeded!"
+            )
+        return max_input_count - len(selected)
+
 
 class LargestFirstSelector(UTxOSelector):
     """
@@ -122,7 +135,7 @@ class LargestFirstSelector(UTxOSelector):
                         )
                     ],
                     context,
-                    max_input_count - len(selected) if max_input_count else None,
+                    self._remaining_input_count(selected, max_input_count),
                     include_max_fee=False,
                     respect_min_utxo=False,
                 )
@@ -235,9 +248,9 @@ class RandomImproveMultiAsset(UTxOSelector):
         # Stop when there are no remaining UTxOs, or when more than ideal is selected already,
         # because adding more UTxOs cannot improve the selection in these cases.
         while remaining and self._find_diff_by_former(ideal, selected_amount) > 0:
-            if max_input_count is not None and len(selected) > max_input_count:
+            if max_input_count and len(selected) >= max_input_count:
                 raise MaxInputCountExceededException(
-                    f"Max input count: {max_input_count} exceeded!"
+                    f"Max input count: {max_input_count} reached!"
                 )
 
             i, to_add = self._get_next_random(remaining)
@@ -318,7 +331,7 @@ class RandomImproveMultiAsset(UTxOSelector):
                         )
                     ],
                     context,
-                    max_input_count - len(selected) if max_input_count else None,
+                    self._remaining_input_count(selected, max_input_count),
                     include_max_fee=False,
                     respect_min_utxo=False,
                 )
