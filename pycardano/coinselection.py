@@ -232,37 +232,25 @@ class RandomImproveMultiAsset(UTxOSelector):
         upper_bound: Value,
         max_input_count: Optional[int] = None,
     ):
-        if not remaining or self._find_diff_by_former(ideal, selected_amount) <= 0:
-            # In case where there is no remaining UTxOs or we already selected more than ideal,
-            # we cannot improve by randomly adding more UTxOs, therefore return immediate.
-            return
-        if max_input_count is not None and len(selected) > max_input_count:
-            raise MaxInputCountExceededException(
-                f"Max input count: {max_input_count} exceeded!"
-            )
+        # Stop when there are no remaining UTxOs, or when more than ideal is selected already,
+        # because adding more UTxOs cannot improve the selection in these cases.
+        while remaining and self._find_diff_by_former(ideal, selected_amount) > 0:
+            if max_input_count is not None and len(selected) > max_input_count:
+                raise MaxInputCountExceededException(
+                    f"Max input count: {max_input_count} exceeded!"
+                )
 
-        i, to_add = self._get_next_random(remaining)
-        if (
-            abs(
-                self._find_diff_by_former(ideal, selected_amount + to_add.output.amount)
-            )
-            < abs(self._find_diff_by_former(ideal, selected_amount))
-            and self._find_diff_by_former(
-                upper_bound, selected_amount + to_add.output.amount
-            )
-            >= 0
-        ):
-            selected.append(to_add)
-            selected_amount += to_add.output.amount
+            i, to_add = self._get_next_random(remaining)
+            new_amount = selected_amount + to_add.output.amount
+            if (
+                abs(self._find_diff_by_former(ideal, new_amount))
+                < abs(self._find_diff_by_former(ideal, selected_amount))
+                and self._find_diff_by_former(upper_bound, new_amount) >= 0
+            ):
+                selected.append(to_add)
+                selected_amount += to_add.output.amount
 
-        self._improve(
-            selected,
-            selected_amount,
-            remaining[:i] + remaining[i + 1 :],
-            ideal,
-            upper_bound,
-            max_input_count,
-        )
+            remaining.pop(i)
 
     def select(
         self,

@@ -44,6 +44,16 @@ def assert_request_fulfilled(request: List[TransactionOutput], selected: List[UT
     )
 
 
+def make_ada_utxos(*amounts: int) -> List[UTxO]:
+    return [
+        UTxO(
+            TransactionInput.from_primitive([b"2" * 32, i]),
+            TransactionOutput.from_primitive([address, [amount]]),
+        )
+        for i, amount in enumerate(amounts)
+    ]
+
+
 class TestLargestFirst:
     selector = LargestFirstSelector()
 
@@ -227,3 +237,16 @@ class TestRandomImproveMultiAsset:
             UTXOS[0],
         ]
         assert_request_fulfilled(request, selected)
+
+    def test_many_utxos(self, chain_context):
+        # One UTxO is less than ideal (2x the request) and two are more than the upper bound (3x),
+        # so every remaining UTxO is tried and none is added
+        utxos = make_ada_utxos(*[100000000] * 1500)
+        request = [TransactionOutput.from_primitive([address, [55000000]])]
+
+        selected, change = RandomImproveMultiAsset().select(
+            utxos, request, chain_context, include_max_fee=False
+        )
+
+        assert len(selected) == 1
+        assert change == Value(45000000)
