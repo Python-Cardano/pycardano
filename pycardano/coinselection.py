@@ -108,7 +108,10 @@ class LargestFirstSelector(UTxOSelector):
             total_requested += o.amount
 
         selected = []
-        selected_amount = existing_amount if existing_amount is not None else Value()
+        # Copy the existing amount, because selected_amount is updated in place
+        selected_amount = (
+            deepcopy(existing_amount) if existing_amount is not None else Value()
+        )
 
         while not total_requested <= selected_amount:
             if not available:
@@ -288,7 +291,10 @@ class RandomImproveMultiAsset(UTxOSelector):
 
         # Phase 1 - random select
         selected: List[UTxO] = []
-        selected_amount = existing_amount if existing_amount is not None else Value()
+        # Copy the existing amount, because selected_amount is updated in place
+        selected_amount = (
+            deepcopy(existing_amount) if existing_amount is not None else Value()
+        )
 
         for r in request_sorted:
             self._random_select_subset(r, remaining, selected, selected_amount)

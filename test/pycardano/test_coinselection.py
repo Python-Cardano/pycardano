@@ -288,3 +288,22 @@ class TestRandomImproveMultiAsset:
         )
 
         assert len(selected) == 4
+
+
+@pytest.mark.parametrize(
+    "selector", [LargestFirstSelector(), RandomImproveMultiAsset()]
+)
+def test_existing_amount_is_not_modified(selector, chain_context):
+    existing_amount = Value(1000000)
+    request = [TransactionOutput.from_primitive([address, [5000000]])]
+
+    _, change = selector.select(
+        make_ada_utxos(50000000),
+        request,
+        chain_context,
+        include_max_fee=False,
+        existing_amount=existing_amount,
+    )
+
+    assert change == Value(46000000)
+    assert existing_amount == Value(1000000)
